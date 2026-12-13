@@ -161,10 +161,26 @@ export const fetchMatchData = async (matchUrl, userClub = null) => {
     const lineupsData = lineupsResponse.data;
     const incidentsData = incidentsResponse.data.incidents;
 
-    // Calcular tiempo total del partido incluyendo tiempo de adición
-    const injuryTime1 = eventData.time?.injuryTime1 || 0;
-    const injuryTime2 = eventData.time?.injuryTime2 || 0;
-    const totalMatchMinutes = 90 + injuryTime1 + injuryTime2;
+    // Calcular tiempo total del partido incluyendo tiempo de adición y alargue.
+    // Sofascore: status 110 = terminó en el alargue, 120 = terminó por penales.
+    const t = eventData.time || {};
+    const wentToExtraTime =
+      [110, 120].includes(eventData.status?.code) ||
+      eventData.homeScore?.overtime !== undefined ||
+      eventData.awayScore?.overtime !== undefined ||
+      incidentsData.some(i => !['period', 'penaltyShootout'].includes(i.incidentType) && (i.time || 0) > 90);
+    const totalMatchMinutes = 90 + (t.injuryTime1 || 0) + (t.injuryTime2 || 0) +
+      (wentToExtraTime ? 30 + (t.injuryTime3 || 0) + (t.injuryTime4 || 0) : 0);
+
+    // Minuto de reloj (p. ej. 70, 90+3, 105) → minutos realmente transcurridos,
+    // sumando el adicional de los tiempos anteriores
+    const elapsed = (time = 0, added = 0) => {
+      const before = time <= 45 ? 0
+        : time <= 90 ? (t.injuryTime1 || 0)
+          : time <= 105 ? (t.injuryTime1 || 0) + (t.injuryTime2 || 0)
+            : (t.injuryTime1 || 0) + (t.injuryTime2 || 0) + (t.injuryTime3 || 0);
+      return Math.min(totalMatchMinutes, time + before + (added || 0));
+    };
 
     // Procesar datos del partido
     const homeScore = eventData.homeScore?.display || 0;
@@ -173,6 +189,7 @@ export const fetchMatchData = async (matchUrl, userClub = null) => {
     const startDate = new Date(eventData.startTimestamp * 1000);
     const pad = n => String(n).padStart(2, '0');
     const matchInfo = {
+      extraTime: wentToExtraTime,
       date: startDate.toLocaleDateString('es-AR'),
       isoDate: `${startDate.getFullYear()}-${pad(startDate.getMonth() + 1)}-${pad(startDate.getDate())}`,
       stadium: eventData.venue?.stadium?.name || eventData.venue?.name || '',
@@ -324,7 +341,7 @@ export const fetchMatchData = async (matchUrl, userClub = null) => {
 
       // Procesar sustituciones para calcular minutos jugados
       if (incident.incidentType === 'substitution') {
-        const minute = incident.time || 0;
+        const minute = elapsed(incident.time || 0, incident.addedTime);
 
         // Jugador que sale
         if (incident.playerOut) {
@@ -358,6 +375,8 @@ export const fetchMatchData = async (matchUrl, userClub = null) => {
         player.minutesPlayed += (totalMatchMinutes - player.lastEntryMinute);
       }
       delete player.lastEntryMinute;
+      // Quien entró aunque sea para patear un penal cuenta al menos 1 minuto
+      if (player.played && player.minutesPlayed < 1) player.minutesPlayed = 1;
     });
 
     // Goles de cada equipo (para el registro de partidos en la cancha).

@@ -5,6 +5,7 @@
  */
 import { buildMatches } from './stats';
 import { matchExistingTeam, competitionFor } from '../../services/attendanceService';
+import { unifyScorerNames } from './playerNames';
 
 const pad = n => String(n).padStart(2, '0');
 export const isoOf = time => { const d = new Date(time); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -105,7 +106,8 @@ export const unifyMatches = (ratings, attendance) => {
     if (m.genericLeague) m.comp = bracket(m, leagueMatches, 'comp') || m.comp;
   });
 
-  return list.map(m => ({
+  // Mismo goleador escrito distinto ("Maxi Salas" / "Maximiliano Salas") → un solo nombre
+  return unifyScorerNames(list).map(m => ({
     ...m,
     competition: m.comp || 'Sin competición',
     goalsFor: m.gf,
