@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Loader, Star, AlertTriangle } from 'lucide-react';
-import { fetchTeamEventsPage, fetchMatchGoals, eventUrl, extractMatchId } from '../../services/sofascoreService';
+import { fetchTeamEventsPage, fetchMatchGoals, fetchMatchManager, eventUrl, extractMatchId } from '../../services/sofascoreService';
 import {
   getAttendance, saveAttendance, deleteAttendance, buildAttendanceFromEvent, attendanceId, ratingIsoDate,
 } from '../../services/attendanceService';
@@ -168,8 +168,11 @@ const AllMatches = ({ user, club, clubId, ratings }) => {
     setBusy(b => ({ ...b, [row.fecha]: true }));
     try {
       if (value) {
-        const goals = await fetchMatchGoals(row.event.id, row.isHome).catch(() => null);
-        const entry = buildAttendanceFromEvent(row.event, teamId, attendance, goals);
+        const [goals, manager] = await Promise.all([
+          fetchMatchGoals(row.event.id, row.isHome).catch(() => null),
+          fetchMatchManager(row.event.id, row.isHome).catch(() => ''),
+        ]);
+        const entry = buildAttendanceFromEvent(row.event, teamId, attendance, goals, manager);
         if (row.rating) entry.ratingId = row.rating.id;
         const r = await saveAttendance(user.uid, clubId, entry);
         if (!r.success) { alert(r.error); return false; }

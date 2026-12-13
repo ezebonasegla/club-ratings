@@ -272,6 +272,20 @@ export const matchExistingTeam = (name, existingNames) => {
 };
 
 /**
+ * DT como lo escribe el usuario: "Marcelo Gallardo" → "Gallardo" si ya tiene
+ * "Gallardo" cargado; si no, el apellido (última palabra).
+ */
+export const dtName = (fullName, existingDts = []) => {
+  const words = norm(fullName).split(' ').filter(Boolean);
+  if (!words.length) return '';
+  const known = existingDts.find(d => {
+    const w = norm(d).split(' ').filter(Boolean);
+    return w.length && w.every(x => words.includes(x));
+  });
+  return known || String(fullName).trim().split(/\s+/).at(-1);
+};
+
+/**
  * Fecha ISO (aaaa-mm-dd) de una valoración guardada
  */
 export const ratingIsoDate = (rating) => {
@@ -342,7 +356,7 @@ export const buildAttendanceFromMatch = (matchData, existing = []) => {
     gc: info.rivalScore ?? 0,
     comp: competitionFor(info, names('comp')),
     ronda: roundLabel(info.round, info.roundName),
-    dt: lastDt,
+    dt: info.manager ? dtName(info.manager, names('dt')) : lastDt,
     estadio: matchExistingName(info.stadium || '', names('estadio')),
     goles: (matchData.goals?.user || []).map(({ jugador, tipo }) => ({ jugador, tipo })),
     golesRival: (matchData.goals?.rival || []).map(({ jugador, tipo }) => ({ jugador, tipo })),
@@ -472,7 +486,7 @@ export const repairSeedOverwrites = async (user, clubId) => {
  * Arma el registro de cancha desde un partido del historial de Sofascore
  * (listado de eventos), para marcar "Fui" sin haberlo valorado.
  */
-export const buildAttendanceFromEvent = (event, teamId, existing = [], goals = null) => {
+export const buildAttendanceFromEvent = (event, teamId, existing = [], goals = null, manager = '') => {
   const pad = n => String(n).padStart(2, '0');
   const d = new Date(event.startTimestamp * 1000);
   const fecha = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -507,7 +521,7 @@ export const buildAttendanceFromEvent = (event, teamId, existing = [], goals = n
       competitionDetail: [event.tournament?.name, event.season?.name, event.tournament?.uniqueTournament?.name].filter(Boolean).join(' · '),
     }, names('comp')),
     ronda: roundLabel(event.roundInfo?.round, event.roundInfo?.name),
-    dt: nearest?.dt || '',
+    dt: manager ? dtName(manager, names('dt')) : nearest?.dt || '',
     estadio: isHome ? homeStadium : '',
     goles: goals?.user || [],
     golesRival: goals?.rival || [],

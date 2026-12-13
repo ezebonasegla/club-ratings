@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { getAllRatingsFromCloud } from '../services/cloudStorageService';
+import { getAllRatingsFromCloud, setRatingManager } from '../services/cloudStorageService';
+import { fetchMatchManager, extractMatchId } from '../services/sofascoreService';
+import { ratingIsoDate } from '../services/attendanceService';
 import {
   getAttendance, ensureSeedImported, repairSeedOverwrites, fillRoundNumbers, updateAttendance, deleteAttendance, exportAttendance,
 } from '../services/attendanceService';
@@ -70,6 +72,7 @@ const DashboardPage = () => {
   const [copied, setCopied] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const roundsChecked = useRef(false);
+  const managersChecked = useRef(false);
 
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
@@ -110,6 +113,28 @@ const DashboardPage = () => {
         setError('No se pudieron cargar tus valoraciones');
       }
       setLoading(false);
+
+      // Una vez por sesión: completar desde Sofascore el DT de los partidos valorados
+      // sin ir a la cancha que no lo tienen guardado (en segundo plano)
+      if (result.success && att.success && !managersChecked.current) {
+        managersChecked.current = true;
+        const attendedDates = new Set(att.data.map(a => a.fecha));
+        const missing = result.data
+          .filter(r => !r.matchInfo?.manager && !attendedDates.has(ratingIsoDate(r)))
+          .map(r => ({ r, matchId: r.matchId || extractMatchId(r.matchInfo?.matchUrl || '') }))
+          .filter(x => x.matchId)
+          .slice(0, 40);
+        if (missing.length) {
+          (async () => {
+            let saved = 0;
+            for (const { r, matchId } of missing) {
+              const manager = await fetchMatchManager(matchId, r.matchInfo?.userTeam !== 'away').catch(() => '');
+              if (manager && (await setRatingManager(r.id, user.uid, manager)).success) saved++;
+            }
+            if (saved > 0) setReloadKey(k => k + 1);
+          })().catch(err => console.error('No se pudieron completar los DT:', err));
+        }
+      }
 
       // Una vez: completar los números de fecha desde Sofascore (en segundo plano)
       if (att.success && !roundsChecked.current) {

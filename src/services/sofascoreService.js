@@ -150,11 +150,13 @@ export const fetchMatchData = async (matchUrl, userClub = null) => {
     // Endpoints de la API de Sofascore
     const [eventUrl, lineupsUrl, incidentsUrl] = matchEndpoints(matchId);
 
-    // Hacer peticiones en paralelo (directas en DEV, proxy en PROD)
-    const [eventResponse, lineupsResponse, incidentsResponse] = await Promise.all([
+    // Hacer peticiones en paralelo (directas en DEV, proxy en PROD).
+    // Los DT son opcionales: si fallan, el partido se carga igual.
+    const [eventResponse, lineupsResponse, incidentsResponse, managersResponse] = await Promise.all([
       fetchFromSofascore(eventUrl),
       fetchFromSofascore(lineupsUrl),
-      fetchFromSofascore(incidentsUrl)
+      fetchFromSofascore(incidentsUrl),
+      fetchFromSofascore(`https://api.sofascore.com/api/v1/event/${matchId}/managers`, 24 * 60 * 60 * 1000).catch(() => null),
     ]);
 
     const eventData = eventResponse.data.event;
@@ -268,6 +270,10 @@ export const fetchMatchData = async (matchUrl, userClub = null) => {
     } else {
       result = 'draw';
     }
+
+    // DT del club en ese partido (nombre completo de Sofascore)
+    const managers = managersResponse?.data;
+    matchInfo.manager = (isUserTeamHome ? managers?.homeManager : managers?.awayManager)?.name || '';
 
     // Agregar información del resultado al matchInfo
     matchInfo.userTeam = userTeam;
@@ -495,6 +501,16 @@ export const fetchMatchGoals = async (matchId, isUserTeamHome) => {
     user: goals.filter(i => i.isHome === isUserTeamHome).map(i => ({ jugador: i.player.name, tipo: goalType(i.incidentClass) })),
     rival: goals.filter(i => i.isHome !== isUserTeamHome).map(i => ({ jugador: i.player.name, tipo: goalType(i.incidentClass) })),
   };
+};
+
+/**
+ * DT del club en un partido (nombre completo), o '' si Sofascore no lo tiene
+ */
+export const fetchMatchManager = async (matchId, isUserTeamHome) => {
+  const url = `https://api.sofascore.com/api/v1/event/${matchId}/managers`;
+  const response = await fetchFromSofascore(url, 24 * 60 * 60 * 1000);
+  const m = isUserTeamHome ? response.data?.homeManager : response.data?.awayManager;
+  return m?.name || '';
 };
 
 /**

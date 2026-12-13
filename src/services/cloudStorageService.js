@@ -217,6 +217,20 @@ export const updateRatingInCloud = async (ratingId, updatedData, userId) => {
 };
 
 /**
+ * Guardar el DT de un partido ya valorado (dato completado desde Sofascore)
+ */
+export const setRatingManager = async (ratingId, userId, manager) => {
+  try {
+    await updateDoc(doc(db, RATINGS_COLLECTION, ratingId), { 'matchInfo.manager': manager });
+    invalidateRatingsCache(userId);
+    return { success: true };
+  } catch (error) {
+    console.error('Error al guardar el DT de la valoración:', error);
+    return { success: false, error: error.message };
+  }
+};
+
+/**
  * Eliminar una valoración
  * @param {string} ratingId - ID de la valoración
  * @param {string} userId - ID del usuario autenticado

@@ -4,7 +4,7 @@
  * registro de cancha.
  */
 import { buildMatches } from './stats';
-import { matchExistingTeam, competitionFor } from '../../services/attendanceService';
+import { matchExistingTeam, competitionFor, dtName } from '../../services/attendanceService';
 import { unifyScorerNames } from './playerNames';
 
 const pad = n => String(n).padStart(2, '0');
@@ -20,6 +20,7 @@ export const unifyMatches = (ratings, attendance) => {
   const attByDate = new Map(attendance.map(a => [a.fecha, a]));
   const rivalNames = [...new Set(attendance.map(a => a.rival).filter(Boolean))];
   const compNames = [...new Set(attendance.map(a => a.comp).filter(Boolean))];
+  const dtNames = [...new Set(attendance.map(a => a.dt).filter(Boolean))];
 
   // Estadio de local = el más frecuente en el registro (para inferir local/visitante)
   const stadiumCount = {};
@@ -41,7 +42,7 @@ export const unifyMatches = (ratings, attendance) => {
       rival: a?.rival || matchExistingTeam(m.rival, rivalNames),
       comp: a?.comp || competitionFor({ competition: m.competition, competitionDetail: raw?.matchInfo?.competitionDetail }, compNames),
       ronda: a?.ronda || (raw?.matchInfo?.round ? `Fecha ${raw.matchInfo.round}` : ''),
-      dt: a?.dt || '',
+      dt: a?.dt || (raw?.matchInfo?.manager ? dtName(raw.matchInfo.manager, dtNames) : ''),
       estadio: a?.estadio || raw?.matchInfo?.stadium || '',
       gf, gc,
       goles: a ? a.goles || [] : goalsFromRating(raw),
@@ -98,11 +99,13 @@ export const unifyMatches = (ratings, attendance) => {
     return before && after && before[key] === after[key] ? before[key] : null;
   };
   const chrono = [...list].reverse();
-  const withDt = chrono.filter(m => m.attended && m.dt);
+  const withDt = chrono.filter(m => m.dt);
   const CUP = /(copa argentina|libertadores|sudamericana|amistoso|supercopa|trofeo|recopa|mundial)/i;
   const leagueMatches = chrono.filter(m => m.attended && m.comp && !CUP.test(m.comp));
+  const lastWithDt = withDt.at(-1);
   list.forEach(m => {
-    if (!m.dt) m.dt = bracket(m, withDt, 'dt') || '';
+    // DT: entre dos partidos con el mismo DT, ese; después del último conocido, sigue ese
+    if (!m.dt) m.dt = bracket(m, withDt, 'dt') || (lastWithDt && m.time > lastWithDt.time ? lastWithDt.dt : '');
     if (m.genericLeague) m.comp = bracket(m, leagueMatches, 'comp') || m.comp;
   });
 
